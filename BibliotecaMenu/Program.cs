@@ -45,7 +45,6 @@ namespace BibliotecaMenu
                 Console.WriteLine("=======================================================");
                 Console.WriteLine("     SISTEMA DE GESTIÓN DE BIBLIOTECA (SQLite + POO)   ");
                 Console.WriteLine("=======================================================");
-                Console.WriteLine($"BD: {database.DbPath}");
                 Console.WriteLine("-------------------------------------------------------");
                 Console.WriteLine("1. Gestión de Libros");
                 Console.WriteLine("2. Gestión de Usuarios");
@@ -593,6 +592,10 @@ namespace BibliotecaMenu
             Console.WriteLine($"  * Préstamos vencidos:          {prestamoService.ObtenerPrestamosVencidos()}");
             Console.WriteLine($"  * Préstamos devueltos:         {prestamoService.ObtenerPrestamosDevueltos()}");
             Console.WriteLine($"  * Promedio de días:            {prestamoService.ObtenerPromedioDiasPrestamo():F1} días\n");
+
+            Console.WriteLine("[ALMACENAMIENTO Y PERSISTENCIA]");
+            Console.WriteLine("  * Motor de base de datos:      SQLite (STRICT + Foreign Keys)");
+            Console.WriteLine($"  * Archivo físico:              {database.DbPath}\n");
 
             Pausar();
         }
