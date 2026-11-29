@@ -1,81 +1,133 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Microsoft.Data.Sqlite;
 using BibliotecaMenu.Models;
+using BibliotecaMenu.Repositories;
 
 namespace BibliotecaMenu.Services
 {
     public class PrestamoService
     {
-        // Colección dinámica
-        private List<Prestamo> prestamos = new List<Prestamo>();
+        private readonly IPrestamoRepository _repositorio;
 
-        // Operaciones básicas
-        public void AgregarPrestamo(Prestamo prestamo)
+        public PrestamoService(IPrestamoRepository repositorio)
         {
-            prestamos.Add(prestamo);
+            _repositorio = repositorio;
         }
 
-        public bool EliminarPrestamo(int id)
+        // 1. Operaciones CRUD con validación de reglas de negocio
+        public long AgregarPrestamo(Prestamo prestamo)
         {
-            Prestamo? prestamoEncontrado = prestamos.FirstOrDefault(p => p.Id == id);
-            if (prestamoEncontrado != null)
+            if (prestamo.LibroPrestado == null)
+                throw new ReglaNegocioException("Debe especificar un libro válido para el préstamo.");
+
+            if (prestamo.UsuarioLector == null)
+                throw new ReglaNegocioException("Debe especificar un usuario lector válido.");
+
+            if (!prestamo.LibroPrestado.Disponible)
+                throw new LibroNoDisponibleException(prestamo.LibroPrestado.Titulo);
+
+            if (!prestamo.UsuarioLector.Activo)
+                throw new ReglaNegocioException($"El usuario \"{prestamo.UsuarioLector.Nombre}\" se encuentra inactivo.");
+
+            if (prestamo.FechaLimite < prestamo.FechaPrestamo)
+                throw new ReglaNegocioException("La fecha límite no puede ser anterior a la fecha del préstamo.");
+
+            try
             {
-                prestamos.Remove(prestamoEncontrado);
-                return true;
+                return _repositorio.Crear(prestamo);
             }
-            return false;
+            catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+            {
+                throw new ReglaNegocioException(
+                    "Error de integridad referencial: verifique que el libro y el usuario existan en la base de datos.", ex);
+            }
+        }
+
+        public bool ActualizarPrestamo(Prestamo prestamo)
+        {
+            try
+            {
+                return _repositorio.Actualizar(prestamo);
+            }
+            catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+            {
+                throw new ReglaNegocioException(
+                    "No se pudo actualizar el préstamo por una restricción de integridad en los datos.", ex);
+            }
+        }
+
+        public bool EliminarPrestamo(long id)
+        {
+            return _repositorio.Eliminar(id);
         }
 
         public List<Prestamo> ObtenerTodos()
         {
-            return prestamos;
+            return _repositorio.ObtenerTodos().ToList();
         }
 
-        // Búsquedas (por ID o estado)
-        public Prestamo? BuscarPorId(int id)
+        public Prestamo? BuscarPorId(long id)
         {
-            return prestamos.FirstOrDefault(p => p.Id == id);
+            return _repositorio.ObtenerPorId(id);
         }
 
+        // 2. Búsquedas
         public List<Prestamo> BuscarPorEstado(EstadoPrestamo estado)
         {
-            return prestamos
-                .Where(p => p.Estado == estado)
+            var todos = _repositorio.ObtenerTodos();
+
+            return estado switch
+            {
+                EstadoPrestamo.Vencido => todos
+                    .Where(p => p.Estado == EstadoPrestamo.Vencido || p.EstaVencido())
+                    .ToList(),
+                EstadoPrestamo.Activo => todos
+                    .Where(p => p.Estado == EstadoPrestamo.Activo && !p.EstaVencido())
+                    .ToList(),
+                _ => todos
+                    .Where(p => p.Estado == estado)
+                    .ToList()
+            };
+        }
+
+        // 3. Ordenación
+        public List<Prestamo> OrdenarPorFechaLimite()
+        {
+            return _repositorio.ObtenerTodos()
+                .OrderBy(p => p.FechaLimite)
                 .ToList();
         }
 
-        // Ordenación (por fecha límite)
-        public List<Prestamo> OrdenarPorFechaLimite()
-        {
-            return prestamos.OrderBy(p => p.FechaLimite).ToList();
-        }
-
-        // KPIs y estadísticas
+        // 4. KPIs y estadísticas (Total y Activos resueltos vía ExecuteScalar en el repositorio)
         public int ObtenerTotalPrestamos()
         {
-            return prestamos.Count;
+            return _repositorio.ContarTotal();
         }
 
         public int ObtenerPrestamosActivos()
         {
-            return prestamos.Count(p => p.Estado == EstadoPrestamo.Activo && !p.EstaVencido());
+            return _repositorio.ContarActivos();
         }
 
         public int ObtenerPrestamosVencidos()
         {
-            return prestamos.Count(p => p.Estado == EstadoPrestamo.Vencido || p.EstaVencido());
+            return _repositorio.ObtenerTodos()
+                .Count(p => p.Estado == EstadoPrestamo.Vencido || p.EstaVencido());
         }
 
         public int ObtenerPrestamosDevueltos()
         {
-            return prestamos.Count(p => p.Estado == EstadoPrestamo.Devuelto);
+            return _repositorio.ObtenerTodos()
+                .Count(p => p.Estado == EstadoPrestamo.Devuelto);
         }
 
         public double ObtenerPromedioDiasPrestamo()
         {
-            if (prestamos.Count == 0) return 0;
-            return prestamos.Average(p => p.DiasTranscurridos());
+            var todos = _repositorio.ObtenerTodos();
+            if (todos.Count == 0) return 0;
+            return todos.Average(p => p.DiasTranscurridos());
         }
     }
 }

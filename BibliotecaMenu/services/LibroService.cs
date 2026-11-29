@@ -1,80 +1,133 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Microsoft.Data.Sqlite;
 using BibliotecaMenu.Models;
+using BibliotecaMenu.Repositories;
 
 namespace BibliotecaMenu.Services
 {
-    public class LibroServices
+    public class LibroService
     {
-        private List<Libro> libros = new List<Libro>();
+        private readonly ILibroRepository _repositorio;
 
-        // Operaciones Basicas
-
-        // Operacion para agregar
-        public void AgregarLibro(Libro libro)
+        public LibroService(ILibroRepository repositorio)
         {
-            libros.Add(libro);
+            _repositorio = repositorio;
         }
 
-        // Operación para eliminar
-        public bool EliminarLibro(int id)
+        // 1. Operaciones CRUD con validación y manejo de SqliteException
+        public long AgregarLibro(Libro libro)
         {
-            Libro ? libroEncontrado = libros.FirstOrDefault(l => l.Id == id);
-            if(libroEncontrado != null)
+            ValidarDatosLibro(libro);
+
+            try
             {
-                libros.Remove(libroEncontrado);
-                return true;
+                return _repositorio.Crear(libro);
             }
-            return false;
+            catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+            {
+                throw new ReglaNegocioException(
+                    $"No se puede registrar el libro: ya existe uno con el ISBN '{libro.Isbn}'.", ex);
+            }
         }
 
-        // Operación obtener todo
+        public bool ActualizarLibro(Libro libro)
+        {
+            if (libro.Id <= 0)
+                throw new ReglaNegocioException("El ID del libro debe ser mayor a cero.");
+
+            ValidarDatosLibro(libro);
+
+            try
+            {
+                return _repositorio.Actualizar(libro);
+            }
+            catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+            {
+                throw new ReglaNegocioException(
+                    $"Conflicto de integridad: el ISBN '{libro.Isbn}' ya pertenece a otro libro.", ex);
+            }
+        }
+
+        public bool EliminarLibro(long id)
+        {
+            try
+            {
+                return _repositorio.Eliminar(id);
+            }
+            catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+            {
+                throw new ReglaNegocioException(
+                    "No se puede eliminar el libro porque tiene préstamos registrados en la base de datos.", ex);
+            }
+        }
 
         public List<Libro> ObtenerTodos()
         {
-            return libros;
+            return _repositorio.ObtenerTodos().ToList();
         }
 
-        // Busquedas
-
-        public Libro? BuscarPorIsbn(string isnb)
+        public Libro? BuscarPorId(long id)
         {
-            return libros.FirstOrDefault(l => l.Isbn.Equals(isnb,  StringComparison.OrdinalIgnoreCase));
+            return _repositorio.ObtenerPorId(id);
+        }
+
+        // 2. Búsquedas
+        public Libro? BuscarPorIsbn(string isbn)
+        {
+            if (string.IsNullOrWhiteSpace(isbn)) return null;
+            return _repositorio.ObtenerPorIsbn(isbn);
         }
 
         public List<Libro> BuscarPorTitulo(string titulo)
         {
-            return libros.Where(l => l.Titulo.Contains(titulo, StringComparison.OrdinalIgnoreCase)).ToList();
+            return _repositorio.ObtenerTodos()
+                .Where(l => l.Titulo.Contains(titulo, StringComparison.OrdinalIgnoreCase))
+                .ToList();
         }
 
         public List<Libro> BuscarPorAutor(string autor)
         {
-            return libros
+            return _repositorio.ObtenerTodos()
                 .Where(l => l.Autor.Contains(autor, StringComparison.OrdinalIgnoreCase))
                 .ToList();
         }
 
-        // Ordenación
+        // 3. Ordenación
         public List<Libro> OrdenarPorTitulo()
         {
-            return libros.OrderBy(l => l.Titulo).ToList();
+            return _repositorio.ObtenerTodos()
+                .OrderBy(l => l.Titulo)
+                .ToList();
         }
 
-        // KPIs y estadísticas
+        // 4. KPIs y estadísticas (Total resuelto vía ExecuteScalar en el repositorio)
         public int ObtenerTotalLibros()
         {
-            return libros.Count;
+            return _repositorio.ContarTotal();
         }
 
         public int ObtenerLibrosDisponibles()
         {
-            return libros.Count(l => l.Disponible);
+            return _repositorio.ObtenerTodos().Count(l => l.Disponible);
         }
 
         public int ObtenerLibrosPrestados()
         {
-            return libros.Count(l => !l.Disponible);
+            return _repositorio.ObtenerTodos().Count(l => !l.Disponible);
+        }
+
+        private static void ValidarDatosLibro(Libro libro)
+        {
+            if (string.IsNullOrWhiteSpace(libro.Isbn))
+                throw new ReglaNegocioException("El ISBN del libro es obligatorio.");
+            if (string.IsNullOrWhiteSpace(libro.Titulo))
+                throw new ReglaNegocioException("El título del libro es obligatorio.");
+            if (string.IsNullOrWhiteSpace(libro.Autor))
+                throw new ReglaNegocioException("El autor del libro es obligatorio.");
+            if (string.IsNullOrWhiteSpace(libro.Categoria))
+                throw new ReglaNegocioException("La categoría del libro es obligatoria.");
         }
     }
 }

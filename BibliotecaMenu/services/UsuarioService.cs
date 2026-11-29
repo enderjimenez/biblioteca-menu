@@ -1,71 +1,124 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Microsoft.Data.Sqlite;
 using BibliotecaMen.Models;
-using BibliotecaMenu.Models;
+using BibliotecaMenu.Repositories;
 
 namespace BibliotecaMenu.Services
 {
     public class UsuarioService
     {
-        // Colección dinámica que almacena los usuarios en memoria
-        private List<Usuario> usuarios = new List<Usuario>();
+        private readonly IUsuarioRepository _repositorio;
 
-        // Operaciones básicas
-        public void AgregarUsuario(Usuario usuario)
+        public UsuarioService(IUsuarioRepository repositorio)
         {
-            usuarios.Add(usuario);
+            _repositorio = repositorio;
         }
 
-        public bool EliminarUsuario(int id)
+        // 1. Operaciones CRUD con validación y manejo de SqliteException
+        public long AgregarUsuario(Usuario usuario)
         {
-            Usuario? usuarioEncontrado = usuarios.FirstOrDefault(u => u.Id == id);
-            if (usuarioEncontrado != null)
+            ValidarDatosUsuario(usuario);
+
+            try
             {
-                usuarios.Remove(usuarioEncontrado);
-                return true;
+                return _repositorio.Crear(usuario);
             }
-            return false;
+            catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+            {
+                throw new ReglaNegocioException(
+                    $"No se puede registrar el usuario: ya existe un registro con el documento '{usuario.Documento}'.", ex);
+            }
+        }
+
+        public bool ActualizarUsuario(Usuario usuario)
+        {
+            if (usuario.Id <= 0)
+                throw new ReglaNegocioException("El ID del usuario debe ser mayor a cero.");
+
+            ValidarDatosUsuario(usuario);
+
+            try
+            {
+                return _repositorio.Actualizar(usuario);
+            }
+            catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+            {
+                throw new ReglaNegocioException(
+                    $"Conflicto de integridad: el documento '{usuario.Documento}' ya pertenece a otro usuario.", ex);
+            }
+        }
+
+        public bool EliminarUsuario(long id)
+        {
+            try
+            {
+                return _repositorio.Eliminar(id);
+            }
+            catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+            {
+                throw new ReglaNegocioException(
+                    "No se puede eliminar el usuario porque tiene préstamos asociados en la base de datos.", ex);
+            }
         }
 
         public List<Usuario> ObtenerTodos()
         {
-            return usuarios;
+            return _repositorio.ObtenerTodos().ToList();
         }
 
-        // Búsquedas (por documento o nombre)
+        public Usuario? BuscarPorId(long id)
+        {
+            return _repositorio.ObtenerPorId(id);
+        }
+
+        // 2. Búsquedas
         public Usuario? BuscarPorDocumento(string documento)
         {
-            return usuarios.FirstOrDefault(u => u.Documento.Equals(documento, StringComparison.OrdinalIgnoreCase));
+            if (string.IsNullOrWhiteSpace(documento)) return null;
+            return _repositorio.ObtenerPorDocumento(documento);
         }
 
         public List<Usuario> BuscarPorNombre(string nombre)
         {
-            return usuarios
+            return _repositorio.ObtenerTodos()
                 .Where(u => u.Nombre.Contains(nombre, StringComparison.OrdinalIgnoreCase))
                 .ToList();
         }
 
-        // Ordenación (por nombre)
+        // 3. Ordenación
         public List<Usuario> OrdenarPorNombre()
         {
-            return usuarios.OrderBy(u => u.Nombre).ToList();
+            return _repositorio.ObtenerTodos()
+                .OrderBy(u => u.Nombre)
+                .ToList();
         }
 
-        // KPIs y estadísticas
+        // 4. KPIs y estadísticas (Total resuelto vía ExecuteScalar en el repositorio)
         public int ObtenerTotalUsuarios()
         {
-            return usuarios.Count;
+            return _repositorio.ContarTotal();
         }
 
         public int ObtenerUsuariosActivos()
         {
-            return usuarios.Count(u => u.Activo);
+            return _repositorio.ObtenerTodos().Count(u => u.Activo);
         }
 
         public int ObtenerUsuariosInactivos()
         {
-            return usuarios.Count(u => !u.Activo);
+            return _repositorio.ObtenerTodos().Count(u => !u.Activo);
+        }
+
+        private static void ValidarDatosUsuario(Usuario usuario)
+        {
+            if (string.IsNullOrWhiteSpace(usuario.Documento))
+                throw new ReglaNegocioException("El documento del usuario es obligatorio.");
+            if (string.IsNullOrWhiteSpace(usuario.Nombre))
+                throw new ReglaNegocioException("El nombre del usuario es obligatorio.");
+            if (string.IsNullOrWhiteSpace(usuario.Correo))
+                throw new ReglaNegocioException("El correo electrónico del usuario es obligatorio.");
         }
     }
 }

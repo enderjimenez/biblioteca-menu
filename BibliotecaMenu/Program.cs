@@ -1,30 +1,52 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using BibliotecaMen.Models;
+using Microsoft.Data.Sqlite;
+using BibliotecaMenu.Data;
 using BibliotecaMenu.Models;
+using BibliotecaMen.Models;
+using BibliotecaMenu.Repositories;
 using BibliotecaMenu.Services;
 
 namespace BibliotecaMenu
 {
     internal class Program
     {
-        // Instancias globales de la capa Services
-        static LibroServices libroService = new LibroServices();
-        static UsuarioService usuarioService = new UsuarioService();
-        static PrestamoService prestamoService = new PrestamoService();
+        static Database database = null!;
+        static LibroService libroService = null!;
+        static UsuarioService usuarioService = null!;
+        static PrestamoService prestamoService = null!;
 
         static void Main(string[] args)
         {
-            CargarDatosIniciales();
+            try
+            {
+                database = new Database();
+                database.Initialize();
+
+                ILibroRepository libroRepo = new LibroRepository(database);
+                IUsuarioRepository usuarioRepo = new UsuarioRepository(database);
+                IPrestamoRepository prestamoRepo = new PrestamoRepository(database);
+
+                libroService = new LibroService(libroRepo);
+                usuarioService = new UsuarioService(usuarioRepo);
+                prestamoService = new PrestamoService(prestamoRepo);
+            }
+            catch (SqliteException ex)
+            {
+                Console.WriteLine($"Error crítico al inicializar SQLite (Código {ex.SqliteErrorCode}): {ex.Message}");
+                return;
+            }
 
             bool ejecutando = true;
             while (ejecutando)
             {
                 Console.Clear();
                 Console.WriteLine("=======================================================");
-                Console.WriteLine("         SISTEMA DE GESTIÓN DE BIBLIOTECA (POO)        ");
+                Console.WriteLine("     SISTEMA DE GESTIÓN DE BIBLIOTECA (SQLite + POO)   ");
                 Console.WriteLine("=======================================================");
+                Console.WriteLine($"BD: {database.DbPath}");
+                Console.WriteLine("-------------------------------------------------------");
                 Console.WriteLine("1. Gestión de Libros");
                 Console.WriteLine("2. Gestión de Usuarios");
                 Console.WriteLine("3. Gestión de Préstamos y Devoluciones");
@@ -35,54 +57,48 @@ namespace BibliotecaMenu
 
                 string? opcion = Console.ReadLine();
 
-                switch (opcion)
+                try
                 {
-                    case "1":
-                        MenuLibros();
-                        break;
-                    case "2":
-                        MenuUsuarios();
-                        break;
-                    case "3":
-                        MenuPrestamos();
-                        break;
-                    case "4":
-                        MostrarKpisGenerales();
-                        break;
-                    case "0":
-                        ejecutando = false;
-                        Console.WriteLine("\nSaliendo del sistema...");
-                        break;
-                    default:
-                        Console.WriteLine("\nOpción no válida.");
-                        Pausar();
-                        break;
+                    switch (opcion)
+                    {
+                        case "1":
+                            MenuLibros();
+                            break;
+                        case "2":
+                            MenuUsuarios();
+                            break;
+                        case "3":
+                            MenuPrestamos();
+                            break;
+                        case "4":
+                            MostrarKpisGenerales();
+                            break;
+                        case "0":
+                            ejecutando = false;
+                            Console.WriteLine("\nSaliendo del sistema...");
+                            break;
+                        default:
+                            Console.WriteLine("\nOpción no válida.");
+                            Pausar();
+                            break;
+                    }
+                }
+                catch (ReglaNegocioException ex)
+                {
+                    Console.WriteLine($"\n[Validación]: {ex.Message}");
+                    Pausar();
+                }
+                catch (SqliteException ex)
+                {
+                    Console.WriteLine($"\n[Error SQLite #{ex.SqliteErrorCode}]: {ex.Message}");
+                    Pausar();
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"\n[Error inesperado]: {ex.Message}");
+                    Pausar();
                 }
             }
-        }
-
-        // Datos semilla para que el sistema arranque con registros listos para probar
-        static void CargarDatosIniciales()
-        {
-            Libro l1 = new Libro(1, "978-0132350884", "Clean Code", "Robert C. Martin", "Ingeniería de Software", false);
-            Libro l2 = new Libro(2, "978-0201616224", "The Pragmatic Programmer", "Andrew Hunt", "Desarrollo", true);
-            Libro l3 = new Libro(3, "978-0131103627", "C Programming Language", "Kernighan & Ritchie", "Lenguajes", true);
-
-            libroService.AgregarLibro(l1);
-            libroService.AgregarLibro(l2);
-            libroService.AgregarLibro(l3);
-
-            Usuario u1 = new Usuario(101, "10203040", "Ender Jiménez", "enderst2019@gail.com", true);
-            Usuario u2 = new Usuario(102, "50607080", "Sebastián Serna", "sebastian@email.com", true);
-            Usuario u3 = new Usuario(103, "90102030", "Carlos Pérez", "carlos@email.com", false);
-
-            usuarioService.AgregarUsuario(u1);
-            usuarioService.AgregarUsuario(u2);
-            usuarioService.AgregarUsuario(u3);
-
-            // Préstamo activo asociado al libro 1 (por eso l1 nace con disponible = false)
-            Prestamo p1 = new Prestamo(501, l1, u1, DateTime.Now.AddDays(-3), DateTime.Now.AddDays(4));
-            prestamoService.AgregarPrestamo(p1);
         }
 
         // =======================================================
@@ -100,56 +116,70 @@ namespace BibliotecaMenu
                 Console.WriteLine("3. Listar libros ordenados por título");
                 Console.WriteLine("4. Buscar libro por ISBN");
                 Console.WriteLine("5. Buscar libros por título o autor");
-                Console.WriteLine("6. Eliminar libro por ID");
+                Console.WriteLine("6. Actualizar datos de un libro");
+                Console.WriteLine("7. Eliminar libro por ID");
                 Console.WriteLine("0. Volver al menú principal");
                 Console.Write("\nSeleccione una opción: ");
 
-                switch (Console.ReadLine())
+                try
                 {
-                    case "1":
-                        RegistrarLibro();
-                        break;
-                    case "2":
-                        MostrarListaLibros(libroService.ObtenerTodos(), "LISTADO DE LIBROS");
-                        break;
-                    case "3":
-                        MostrarListaLibros(libroService.OrdenarPorTitulo(), "LIBROS ORDENADOS POR TÍTULO");
-                        break;
-                    case "4":
-                        Console.Write("\nIngrese ISBN a buscar: ");
-                        string isbn = Console.ReadLine() ?? "";
-                        Libro? encontrado = libroService.BuscarPorIsbn(isbn);
-                        Console.WriteLine(encontrado != null ? $"\n{encontrado.DetalleCompleto()}" : "\nLibro no encontrado.");
-                        Pausar();
-                        break;
-                    case "5":
-                        Console.Write("\nIngrese término de búsqueda (título o autor): ");
-                        string texto = Console.ReadLine() ?? "";
-                        var porTitulo = libroService.BuscarPorTitulo(texto);
-                        var porAutor = libroService.BuscarPorAutor(texto);
-                        var combinados = porTitulo.Union(porAutor).ToList();
-                        MostrarListaLibros(combinados, $"RESULTADOS PARA '{texto}'");
-                        break;
-                    case "6":
-                        Console.Write("\nIngrese ID del libro a eliminar: ");
-                        if (int.TryParse(Console.ReadLine(), out int idEliminar))
-                        {
-                            bool eliminado = libroService.EliminarLibro(idEliminar);
-                            Console.WriteLine(eliminado ? "Libro eliminado correctamente." : "No se encontró un libro con ese ID.");
-                        }
-                        else
-                        {
-                            Console.WriteLine("ID inválido.");
-                        }
-                        Pausar();
-                        break;
-                    case "0":
-                        volver = true;
-                        break;
-                    default:
-                        Console.WriteLine("Opción no válida.");
-                        Pausar();
-                        break;
+                    switch (Console.ReadLine())
+                    {
+                        case "1":
+                            RegistrarLibro();
+                            break;
+                        case "2":
+                            MostrarListaLibros(libroService.ObtenerTodos(), "LISTADO DE LIBROS");
+                            break;
+                        case "3":
+                            MostrarListaLibros(libroService.OrdenarPorTitulo(), "LIBROS ORDENADOS POR TÍTULO");
+                            break;
+                        case "4":
+                            Console.Write("\nIngrese ISBN a buscar: ");
+                            string isbn = Console.ReadLine() ?? "";
+                            Libro? encontrado = libroService.BuscarPorIsbn(isbn);
+                            Console.WriteLine(encontrado != null ? $"\n{encontrado.DetalleCompleto()}" : "\nLibro no encontrado.");
+                            Pausar();
+                            break;
+                        case "5":
+                            Console.Write("\nIngrese término de búsqueda (título o autor): ");
+                            string texto = Console.ReadLine() ?? "";
+                            var porTitulo = libroService.BuscarPorTitulo(texto);
+                            var porAutor = libroService.BuscarPorAutor(texto);
+                            var combinados = porTitulo.GroupBy(l => l.Id).Select(g => g.First())
+                                .Concat(porAutor.Where(a => !porTitulo.Any(t => t.Id == a.Id)))
+                                .ToList();
+                            MostrarListaLibros(combinados, $"RESULTADOS PARA '{texto}'");
+                            break;
+                        case "6":
+                            ActualizarLibroMenu();
+                            break;
+                        case "7":
+                            Console.Write("\nIngrese ID del libro a eliminar: ");
+                            if (long.TryParse(Console.ReadLine(), out long idEliminar))
+                            {
+                                bool eliminado = libroService.EliminarLibro(idEliminar);
+                                Console.WriteLine(eliminado ? "Libro eliminado correctamente." : "No se encontró un libro con ese ID.");
+                            }
+                            else
+                            {
+                                Console.WriteLine("ID inválido.");
+                            }
+                            Pausar();
+                            break;
+                        case "0":
+                            volver = true;
+                            break;
+                        default:
+                            Console.WriteLine("Opción no válida.");
+                            Pausar();
+                            break;
+                    }
+                }
+                catch (ReglaNegocioException ex)
+                {
+                    Console.WriteLine($"\n[Aviso]: {ex.Message}");
+                    Pausar();
                 }
             }
         }
@@ -157,14 +187,6 @@ namespace BibliotecaMenu
         static void RegistrarLibro()
         {
             Console.WriteLine("\n--- REGISTRAR LIBRO ---");
-            Console.Write("ID numérico: ");
-            if (!int.TryParse(Console.ReadLine(), out int id) || libroService.ObtenerTodos().Any(l => l.Id == id))
-            {
-                Console.WriteLine("ID inválido o ya existente.");
-                Pausar();
-                return;
-            }
-
             Console.Write("ISBN: ");
             string isbn = Console.ReadLine() ?? "";
             Console.Write("Título: ");
@@ -174,9 +196,48 @@ namespace BibliotecaMenu
             Console.Write("Categoría: ");
             string categoria = Console.ReadLine() ?? "";
 
-            Libro nuevo = new Libro(id, isbn, titulo, autor, categoria, true);
-            libroService.AgregarLibro(nuevo);
-            Console.WriteLine("\nLibro registrado exitosamente.");
+            Libro nuevo = new Libro(0, isbn, titulo, autor, categoria, true);
+            long idGenerado = libroService.AgregarLibro(nuevo);
+            Console.WriteLine($"\nLibro registrado exitosamente en SQLite con ID #{idGenerado}.");
+            Pausar();
+        }
+
+        static void ActualizarLibroMenu()
+        {
+            Console.Write("\nIngrese ID del libro a actualizar: ");
+            if (!long.TryParse(Console.ReadLine(), out long id))
+            {
+                Console.WriteLine("ID inválido.");
+                Pausar();
+                return;
+            }
+
+            Libro? libro = libroService.BuscarPorId(id);
+            if (libro == null)
+            {
+                Console.WriteLine("Libro no encontrado.");
+                Pausar();
+                return;
+            }
+
+            Console.Write($"Nuevo ISBN ({libro.Isbn}): ");
+            string isbn = Console.ReadLine() ?? "";
+            if (!string.IsNullOrWhiteSpace(isbn)) libro.Isbn = isbn;
+
+            Console.Write($"Nuevo título ({libro.Titulo}): ");
+            string titulo = Console.ReadLine() ?? "";
+            if (!string.IsNullOrWhiteSpace(titulo)) libro.Titulo = titulo;
+
+            Console.Write($"Nuevo autor ({libro.Autor}): ");
+            string autor = Console.ReadLine() ?? "";
+            if (!string.IsNullOrWhiteSpace(autor)) libro.Autor = autor;
+
+            Console.Write($"Nueva categoría ({libro.Categoria}): ");
+            string categoria = Console.ReadLine() ?? "";
+            if (!string.IsNullOrWhiteSpace(categoria)) libro.Categoria = categoria;
+
+            bool actualizado = libroService.ActualizarLibro(libro);
+            Console.WriteLine(actualizado ? "\nLibro actualizado en SQLite." : "\nNo se pudo actualizar el libro.");
             Pausar();
         }
 
@@ -212,53 +273,65 @@ namespace BibliotecaMenu
                 Console.WriteLine("3. Listar usuarios ordenados por nombre");
                 Console.WriteLine("4. Buscar usuario por documento");
                 Console.WriteLine("5. Buscar usuarios por nombre");
-                Console.WriteLine("6. Eliminar usuario por ID");
+                Console.WriteLine("6. Actualizar datos o estado de un usuario");
+                Console.WriteLine("7. Eliminar usuario por ID");
                 Console.WriteLine("0. Volver al menú principal");
                 Console.Write("\nSeleccione una opción: ");
 
-                switch (Console.ReadLine())
+                try
                 {
-                    case "1":
-                        RegistrarUsuario();
-                        break;
-                    case "2":
-                        MostrarListaUsuarios(usuarioService.ObtenerTodos(), "LISTADO DE USUARIOS");
-                        break;
-                    case "3":
-                        MostrarListaUsuarios(usuarioService.OrdenarPorNombre(), "USUARIOS ORDENADOS POR NOMBRE");
-                        break;
-                    case "4":
-                        Console.Write("\nIngrese documento a buscar: ");
-                        string doc = Console.ReadLine() ?? "";
-                        Usuario? encontrado = usuarioService.BuscarPorDocumento(doc);
-                        Console.WriteLine(encontrado != null ? $"\n{encontrado.DetalleCompleto()}" : "\nUsuario no encontrado.");
-                        Pausar();
-                        break;
-                    case "5":
-                        Console.Write("\nIngrese nombre a buscar: ");
-                        string nombre = Console.ReadLine() ?? "";
-                        MostrarListaUsuarios(usuarioService.BuscarPorNombre(nombre), $"RESULTADOS PARA '{nombre}'");
-                        break;
-                    case "6":
-                        Console.Write("\nIngrese ID del usuario a eliminar: ");
-                        if (int.TryParse(Console.ReadLine(), out int idEliminar))
-                        {
-                            bool eliminado = usuarioService.EliminarUsuario(idEliminar);
-                            Console.WriteLine(eliminado ? "Usuario eliminado correctamente." : "No se encontró un usuario con ese ID.");
-                        }
-                        else
-                        {
-                            Console.WriteLine("ID inválido.");
-                        }
-                        Pausar();
-                        break;
-                    case "0":
-                        volver = true;
-                        break;
-                    default:
-                        Console.WriteLine("Opción no válida.");
-                        Pausar();
-                        break;
+                    switch (Console.ReadLine())
+                    {
+                        case "1":
+                            RegistrarUsuario();
+                            break;
+                        case "2":
+                            MostrarListaUsuarios(usuarioService.ObtenerTodos(), "LISTADO DE USUARIOS");
+                            break;
+                        case "3":
+                            MostrarListaUsuarios(usuarioService.OrdenarPorNombre(), "USUARIOS ORDENADOS POR NOMBRE");
+                            break;
+                        case "4":
+                            Console.Write("\nIngrese documento a buscar: ");
+                            string doc = Console.ReadLine() ?? "";
+                            Usuario? encontrado = usuarioService.BuscarPorDocumento(doc);
+                            Console.WriteLine(encontrado != null ? $"\n{encontrado.DetalleCompleto()}" : "\nUsuario no encontrado.");
+                            Pausar();
+                            break;
+                        case "5":
+                            Console.Write("\nIngrese nombre a buscar: ");
+                            string nombre = Console.ReadLine() ?? "";
+                            MostrarListaUsuarios(usuarioService.BuscarPorNombre(nombre), $"RESULTADOS PARA '{nombre}'");
+                            break;
+                        case "6":
+                            ActualizarUsuarioMenu();
+                            break;
+                        case "7":
+                            Console.Write("\nIngrese ID del usuario a eliminar: ");
+                            if (long.TryParse(Console.ReadLine(), out long idEliminar))
+                            {
+                                bool eliminado = usuarioService.EliminarUsuario(idEliminar);
+                                Console.WriteLine(eliminado ? "Usuario eliminado correctamente." : "No se encontró un usuario con ese ID.");
+                            }
+                            else
+                            {
+                                Console.WriteLine("ID inválido.");
+                            }
+                            Pausar();
+                            break;
+                        case "0":
+                            volver = true;
+                            break;
+                        default:
+                            Console.WriteLine("Opción no válida.");
+                            Pausar();
+                            break;
+                    }
+                }
+                catch (ReglaNegocioException ex)
+                {
+                    Console.WriteLine($"\n[Aviso]: {ex.Message}");
+                    Pausar();
                 }
             }
         }
@@ -266,14 +339,6 @@ namespace BibliotecaMenu
         static void RegistrarUsuario()
         {
             Console.WriteLine("\n--- REGISTRAR USUARIO ---");
-            Console.Write("ID numérico: ");
-            if (!int.TryParse(Console.ReadLine(), out int id) || usuarioService.ObtenerTodos().Any(u => u.Id == id))
-            {
-                Console.WriteLine("ID inválido o ya existente.");
-                Pausar();
-                return;
-            }
-
             Console.Write("Documento: ");
             string documento = Console.ReadLine() ?? "";
             Console.Write("Nombre completo: ");
@@ -281,9 +346,49 @@ namespace BibliotecaMenu
             Console.Write("Correo electrónico: ");
             string correo = Console.ReadLine() ?? "";
 
-            Usuario nuevo = new Usuario(id, documento, nombre, correo, true);
-            usuarioService.AgregarUsuario(nuevo);
-            Console.WriteLine("\nUsuario registrado exitosamente.");
+            Usuario nuevo = new Usuario(0, documento, nombre, correo, true);
+            long idGenerado = usuarioService.AgregarUsuario(nuevo);
+            Console.WriteLine($"\nUsuario registrado exitosamente en SQLite con ID #{idGenerado}.");
+            Pausar();
+        }
+
+        static void ActualizarUsuarioMenu()
+        {
+            Console.Write("\nIngrese ID del usuario a actualizar: ");
+            if (!long.TryParse(Console.ReadLine(), out long id))
+            {
+                Console.WriteLine("ID inválido.");
+                Pausar();
+                return;
+            }
+
+            Usuario? usuario = usuarioService.BuscarPorId(id);
+            if (usuario == null)
+            {
+                Console.WriteLine("Usuario no encontrado.");
+                Pausar();
+                return;
+            }
+
+            Console.Write($"Nuevo documento ({usuario.Documento}): ");
+            string doc = Console.ReadLine() ?? "";
+            if (!string.IsNullOrWhiteSpace(doc)) usuario.Documento = doc;
+
+            Console.Write($"Nuevo nombre ({usuario.Nombre}): ");
+            string nombre = Console.ReadLine() ?? "";
+            if (!string.IsNullOrWhiteSpace(nombre)) usuario.Nombre = nombre;
+
+            Console.Write($"Nuevo correo ({usuario.Correo}): ");
+            string correo = Console.ReadLine() ?? "";
+            if (!string.IsNullOrWhiteSpace(correo)) usuario.Correo = correo;
+
+            Console.Write($"¿Usuario activo? (S/N - actual: {(usuario.Activo ? "S" : "N")}): ");
+            string estadoStr = (Console.ReadLine() ?? "").Trim().ToUpperInvariant();
+            if (estadoStr == "S") usuario.Activo = true;
+            else if (estadoStr == "N") usuario.Activo = false;
+
+            bool actualizado = usuarioService.ActualizarUsuario(usuario);
+            Console.WriteLine(actualizado ? "\nUsuario actualizado en SQLite." : "\nNo se pudo actualizar el usuario.");
             Pausar();
         }
 
@@ -323,43 +428,51 @@ namespace BibliotecaMenu
                 Console.WriteLine("0. Volver al menú principal");
                 Console.Write("\nSeleccione una opción: ");
 
-                switch (Console.ReadLine())
+                try
                 {
-                    case "1":
-                        RegistrarPrestamo();
-                        break;
-                    case "2":
-                        RegistrarDevolucion();
-                        break;
-                    case "3":
-                        MostrarListaPrestamos(prestamoService.ObtenerTodos(), "LISTADO DE PRÉSTAMOS");
-                        break;
-                    case "4":
-                        MostrarListaPrestamos(prestamoService.OrdenarPorFechaLimite(), "PRÉSTAMOS ORDENADOS POR FECHA LÍMITE");
-                        break;
-                    case "5":
-                        Console.Write("\nIngrese ID del préstamo: ");
-                        if (int.TryParse(Console.ReadLine(), out int idBuscar))
-                        {
-                            Prestamo? p = prestamoService.BuscarPorId(idBuscar);
-                            Console.WriteLine(p != null ? $"\n{p.DetalleCompleto()}" : "\nPréstamo no encontrado.");
-                        }
-                        else
-                        {
-                            Console.WriteLine("ID inválido.");
-                        }
-                        Pausar();
-                        break;
-                    case "6":
-                        FiltrarPrestamosPorEstado();
-                        break;
-                    case "0":
-                        volver = true;
-                        break;
-                    default:
-                        Console.WriteLine("Opción no válida.");
-                        Pausar();
-                        break;
+                    switch (Console.ReadLine())
+                    {
+                        case "1":
+                            RegistrarPrestamo();
+                            break;
+                        case "2":
+                            RegistrarDevolucion();
+                            break;
+                        case "3":
+                            MostrarListaPrestamos(prestamoService.ObtenerTodos(), "LISTADO DE PRÉSTAMOS");
+                            break;
+                        case "4":
+                            MostrarListaPrestamos(prestamoService.OrdenarPorFechaLimite(), "PRÉSTAMOS ORDENADOS POR FECHA LÍMITE");
+                            break;
+                        case "5":
+                            Console.Write("\nIngrese ID del préstamo: ");
+                            if (long.TryParse(Console.ReadLine(), out long idBuscar))
+                            {
+                                Prestamo? p = prestamoService.BuscarPorId(idBuscar);
+                                Console.WriteLine(p != null ? $"\n{p.DetalleCompleto()}" : "\nPréstamo no encontrado.");
+                            }
+                            else
+                            {
+                                Console.WriteLine("ID inválido.");
+                            }
+                            Pausar();
+                            break;
+                        case "6":
+                            FiltrarPrestamosPorEstado();
+                            break;
+                        case "0":
+                            volver = true;
+                            break;
+                        default:
+                            Console.WriteLine("Opción no válida.");
+                            Pausar();
+                            break;
+                    }
+                }
+                catch (ReglaNegocioException ex)
+                {
+                    Console.WriteLine($"\n[Aviso]: {ex.Message}");
+                    Pausar();
                 }
             }
         }
@@ -367,26 +480,18 @@ namespace BibliotecaMenu
         static void RegistrarPrestamo()
         {
             Console.WriteLine("\n--- REGISTRAR PRÉSTAMO ---");
-            Console.Write("ID del préstamo: ");
-            if (!int.TryParse(Console.ReadLine(), out int idPrestamo) || prestamoService.BuscarPorId(idPrestamo) != null)
-            {
-                Console.WriteLine("ID de préstamo inválido o ya existente.");
-                Pausar();
-                return;
-            }
-
             Console.Write("ID del libro a prestar: ");
-            if (!int.TryParse(Console.ReadLine(), out int idLibro))
+            if (!long.TryParse(Console.ReadLine(), out long idLibro))
             {
                 Console.WriteLine("ID de libro inválido.");
                 Pausar();
                 return;
             }
 
-            Libro? libro = libroService.ObtenerTodos().FirstOrDefault(l => l.Id == idLibro);
-            if (libro == null || !libro.Disponible)
+            Libro? libro = libroService.BuscarPorId(idLibro);
+            if (libro == null)
             {
-                Console.WriteLine("El libro no existe o no se encuentra disponible.");
+                Console.WriteLine("El libro no existe en la base de datos.");
                 Pausar();
                 return;
             }
@@ -394,9 +499,9 @@ namespace BibliotecaMenu
             Console.Write("Documento del usuario lector: ");
             string docUsuario = Console.ReadLine() ?? "";
             Usuario? usuario = usuarioService.BuscarPorDocumento(docUsuario);
-            if (usuario == null || !usuario.Activo)
+            if (usuario == null)
             {
-                Console.WriteLine("El usuario no existe o está inactivo.");
+                Console.WriteLine("El usuario no existe en la base de datos.");
                 Pausar();
                 return;
             }
@@ -407,13 +512,13 @@ namespace BibliotecaMenu
                 diasPlazo = 7;
             }
 
-            Prestamo nuevoPrestamo = new Prestamo(idPrestamo, libro, usuario, DateTime.Now, DateTime.Now.AddDays(diasPlazo));
-            prestamoService.AgregarPrestamo(nuevoPrestamo);
+            Prestamo nuevoPrestamo = new Prestamo(0, libro, usuario, DateTime.Now, DateTime.Now.AddDays(diasPlazo));
+            long idGenerado = prestamoService.AgregarPrestamo(nuevoPrestamo);
 
-            // Actualizamos disponibilidad del libro
             libro.Disponible = false;
+            libroService.ActualizarLibro(libro);
 
-            Console.WriteLine("\nPréstamo registrado correctamente. El libro quedó marcado como no disponible.");
+            Console.WriteLine($"\nPréstamo #{idGenerado} registrado en SQLite. El libro quedó marcado como no disponible.");
             Pausar();
         }
 
@@ -421,7 +526,7 @@ namespace BibliotecaMenu
         {
             Console.WriteLine("\n--- REGISTRAR DEVOLUCIÓN ---");
             Console.Write("Ingrese ID del préstamo a devolver: ");
-            if (!int.TryParse(Console.ReadLine(), out int idPrestamo))
+            if (!long.TryParse(Console.ReadLine(), out long idPrestamo))
             {
                 Console.WriteLine("ID inválido.");
                 Pausar();
@@ -445,12 +550,15 @@ namespace BibliotecaMenu
 
             prestamo.FechaDevolucion = DateTime.Now;
             prestamo.Estado = EstadoPrestamo.Devuelto;
+            prestamoService.ActualizarPrestamo(prestamo);
+
             if (prestamo.LibroPrestado != null)
             {
                 prestamo.LibroPrestado.Disponible = true;
+                libroService.ActualizarLibro(prestamo.LibroPrestado);
             }
 
-            Console.WriteLine("\nDevolución procesada. El libro vuelve a estar disponible.");
+            Console.WriteLine("\nDevolución procesada en SQLite. El libro vuelve a estar disponible.");
             Pausar();
         }
 
@@ -497,41 +605,25 @@ namespace BibliotecaMenu
             Console.WriteLine("=======================================================\n");
 
             Console.WriteLine("[INVENTARIO DE LIBROS]");
-            Console.WriteLine($"  * Total de libros:       {libroService.ObtenerTotalLibros()}");
-            Console.WriteLine($"  * Libros disponibles:    {libroService.ObtenerLibrosDisponibles()}");
-            Console.WriteLine($"  * Libros prestados:      {libroService.ObtenerLibrosPrestados()}\n");
+            Console.WriteLine($"  * Total de libros (SQL COUNT): {libroService.ObtenerTotalLibros()}");
+            Console.WriteLine($"  * Libros disponibles:          {libroService.ObtenerLibrosDisponibles()}");
+            Console.WriteLine($"  * Libros prestados:            {libroService.ObtenerLibrosPrestados()}\n");
 
             Console.WriteLine("[COMUNIDAD DE USUARIOS]");
-            Console.WriteLine($"  * Total de usuarios:     {usuarioService.ObtenerTotalUsuarios()}");
-            Console.WriteLine($"  * Usuarios activos:      {usuarioService.ObtenerUsuariosActivos()}");
-            Console.WriteLine($"  * Usuarios inactivos:    {usuarioService.ObtenerUsuariosInactivos()}\n");
+            Console.WriteLine($"  * Total de usuarios (SQL):     {usuarioService.ObtenerTotalUsuarios()}");
+            Console.WriteLine($"  * Usuarios activos:            {usuarioService.ObtenerUsuariosActivos()}");
+            Console.WriteLine($"  * Usuarios inactivos:          {usuarioService.ObtenerUsuariosInactivos()}\n");
 
             Console.WriteLine("[MOVIMIENTO DE PRÉSTAMOS]");
-            Console.WriteLine($"  * Total de préstamos:    {prestamoService.ObtenerTotalPrestamos()}");
-            Console.WriteLine($"  * Préstamos activos:     {prestamoService.ObtenerPrestamosActivos()}");
-            Console.WriteLine($"  * Préstamos vencidos:    {prestamoService.ObtenerPrestamosVencidos()}");
-            Console.WriteLine($"  * Préstamos devueltos:   {prestamoService.ObtenerPrestamosDevueltos()}");
-            Console.WriteLine($"  * Promedio de días:      {prestamoService.ObtenerPromedioDiasPrestamo():F1} días\n");
-
-            // Comparación obligatoria Array vs List<T> integrada como diagnóstico del sistema
-            Console.WriteLine("-------------------------------------------------------");
-            Console.WriteLine("[DIAGNÓSTICO DE ESTRUCTURAS: ARRAY VS. LIST<T>]");
-
-            // 1. Ejemplo con Array (capacidad estática fija)
-            Libro[] muestraArray = new Libro[2];
-            muestraArray[0] = new Libro(901, "978-0131103627", "C Programming Language", "Kernighan & Ritchie", "Lenguajes", true);
-            muestraArray[1] = new Libro(902, "978-0321765723", "The C++ Programming Language", "Bjarne Stroustrup", "Lenguajes", true);
-
-            // 2. Mismo ejemplo con List<T> (colección dinámica utilizada en los Services)
-            List<Libro> muestraLista = new List<Libro>(muestraArray);
-            muestraLista.Add(new Libro(903, "978-0132350884", "Clean Code", "Robert C. Martin", "Arquitectura", true));
-
-            Console.WriteLine($"  * Array fijo (Libro[]):      Capacidad estática de {muestraArray.Length} espacios (no admite .Add ni .Remove).");
-            Console.WriteLine($"  * Lista dinámica (List<T>):  Creció dinámicamente a {muestraLista.Count} elementos y soporta consultas LINQ.");
-            Console.WriteLine("  * Conclusión técnica:        Los Services usan List<T> porque el catálogo crece en tiempo de ejecución.\n");
+            Console.WriteLine($"  * Total de préstamos (SQL):    {prestamoService.ObtenerTotalPrestamos()}");
+            Console.WriteLine($"  * Préstamos activos (SQL):     {prestamoService.ObtenerPrestamosActivos()}");
+            Console.WriteLine($"  * Préstamos vencidos:          {prestamoService.ObtenerPrestamosVencidos()}");
+            Console.WriteLine($"  * Préstamos devueltos:         {prestamoService.ObtenerPrestamosDevueltos()}");
+            Console.WriteLine($"  * Promedio de días:            {prestamoService.ObtenerPromedioDiasPrestamo():F1} días\n");
 
             Pausar();
         }
+
         static void Pausar()
         {
             Console.WriteLine("\nPresione cualquier tecla para continuar...");
