@@ -16,7 +16,7 @@ namespace BibliotecaMenu.Services
             _repositorio = repositorio;
         }
 
-        // 1. Operaciones CRUD con validación de reglas de negocio
+        // 1. Operaciones CRUD con validación de reglas de negocio y transacciones
         public long AgregarPrestamo(Prestamo prestamo)
         {
             if (prestamo.LibroPrestado == null)
@@ -36,12 +36,35 @@ namespace BibliotecaMenu.Services
 
             try
             {
-                return _repositorio.Crear(prestamo);
+                return _repositorio.RegistrarPrestamoTransaccional(prestamo);
             }
             catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
             {
                 throw new ReglaNegocioException(
                     "Error de integridad referencial: verifique que el libro y el usuario existan en la base de datos.", ex);
+            }
+        }
+
+        public bool DevolverPrestamo(long idPrestamo)
+        {
+            Prestamo? prestamo = _repositorio.ObtenerPorId(idPrestamo);
+            if (prestamo == null)
+                throw new ReglaNegocioException($"No existe ningún préstamo con el ID #{idPrestamo}.");
+
+            if (prestamo.Estado == EstadoPrestamo.Devuelto)
+                throw new ReglaNegocioException($"El préstamo #{idPrestamo} ya fue devuelto previamente.");
+
+            prestamo.FechaDevolucion = DateTime.Now;
+            prestamo.Estado = EstadoPrestamo.Devuelto;
+
+            try
+            {
+                return _repositorio.RegistrarDevolucionTransaccional(prestamo);
+            }
+            catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+            {
+                throw new ReglaNegocioException(
+                    "Error de integridad al procesar la devolución del préstamo.", ex);
             }
         }
 

@@ -6,6 +6,8 @@ namespace BibliotecaMenu.Repositories
     public interface IPrestamoRepository
     {
         long Crear(Prestamo prestamo);
+        long RegistrarPrestamoTransaccional(Prestamo prestamo);
+        bool RegistrarDevolucionTransaccional(Prestamo prestamo);
         IReadOnlyList<Prestamo> ObtenerTodos();
         Prestamo? ObtenerPorId(long id);
         bool Actualizar(Prestamo prestamo);

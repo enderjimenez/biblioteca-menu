@@ -515,10 +515,7 @@ namespace BibliotecaMenu
             Prestamo nuevoPrestamo = new Prestamo(0, libro, usuario, DateTime.Now, DateTime.Now.AddDays(diasPlazo));
             long idGenerado = prestamoService.AgregarPrestamo(nuevoPrestamo);
 
-            libro.Disponible = false;
-            libroService.ActualizarLibro(libro);
-
-            Console.WriteLine($"\nPréstamo #{idGenerado} registrado en SQLite. El libro quedó marcado como no disponible.");
+            Console.WriteLine($"\nPréstamo #{idGenerado} registrado mediante transacción atómica. Libro marcado como no disponible.");
             Pausar();
         }
 
@@ -533,32 +530,8 @@ namespace BibliotecaMenu
                 return;
             }
 
-            Prestamo? prestamo = prestamoService.BuscarPorId(idPrestamo);
-            if (prestamo == null)
-            {
-                Console.WriteLine("Préstamo no encontrado.");
-                Pausar();
-                return;
-            }
-
-            if (prestamo.Estado == EstadoPrestamo.Devuelto)
-            {
-                Console.WriteLine("Este préstamo ya había sido devuelto previamente.");
-                Pausar();
-                return;
-            }
-
-            prestamo.FechaDevolucion = DateTime.Now;
-            prestamo.Estado = EstadoPrestamo.Devuelto;
-            prestamoService.ActualizarPrestamo(prestamo);
-
-            if (prestamo.LibroPrestado != null)
-            {
-                prestamo.LibroPrestado.Disponible = true;
-                libroService.ActualizarLibro(prestamo.LibroPrestado);
-            }
-
-            Console.WriteLine("\nDevolución procesada en SQLite. El libro vuelve a estar disponible.");
+            prestamoService.DevolverPrestamo(idPrestamo);
+            Console.WriteLine("\nDevolución procesada mediante transacción atómica. El libro vuelve a estar disponible.");
             Pausar();
         }
 
