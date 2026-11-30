@@ -1,93 +1,86 @@
-# 📚 Sistema de Gestión de Biblioteca (Console App C#)
+# 📚 Sistema de Gestión de Biblioteca (Console App C# - EV10)
 
-¡Bienvenido al **Sistema de Gestión de Biblioteca**! Una aplicación de consola desarrollada en C# bajo el paradigma de **programación estructural/procedural**, diseñada siguiendo los lineamientos y especificaciones de la guía **GFPI-F-135 V04** del SENA (Tecnología en Análisis y Desarrollo de Software - ADSO).
+Aplicación de consola desarrollada en **C# (.NET 8)** bajo el paradigma de **Programación Orientada a Objetos (POO)**, implementando **persistencia relacional en SQLite** y el **Patrón Repositorio**, siguiendo los lineamientos de la guía **GFPI-F-135 V04** del SENA (Tecnología en Análisis y Desarrollo de Software - ADSO).
 
 ---
 
 ## 📌 Tabla de Contenidos
 
 1. [Descripción General](#-descripción-general)
-2. [Características Principales](#-características-principales)
-3. [Evidencia de Ejecución (Capturas de Pantalla)](#-evidencia-de-ejecución-capturas-de-pantalla)
-
+2. [Arquitectura y Patrón Repositorio](#-arquitectura-y-patrón-repositorio)
+3. [Esquema de Base de Datos (SQLite)](#-esquema-de-base-de-datos-sqlite)
+4. [Reglas de Negocio y Módulos](#-reglas-de-negocio-y-módulos)
+5. [Requisitos y Ejecución](#-requisitos-y-ejecución)
+6. [Estructura del Proyecto y Git Flow](#-estructura-del-proyecto-y-git-flow)
 
 ---
 
 ## 📖 Descripción General
 
-Este proyecto simula la gestión administrativa de una biblioteca comunitaria o académica. Permite el control de inventario de libros, registro y administración de usuarios, procesamiento de préstamos y devoluciones, consultas avanzadas mediante reportes y la gestión de la persistencia de datos en disco.
-
-El desarrollo prioriza el uso de buenas prácticas en programación procedural (métodos estáticos, paso de parámetros, control estricto de bucles `do-while` y validación de entradas mediante `int.TryParse`), evitando el uso de Programación Orientada a Objetos (POO) según los requerimientos formativos.
+Sistema administrativo de consola para la gestión integral de una biblioteca. A diferencia de las fases iniciales de simulación, esta versión implementa **almacenamiento persistente real en disco mediante SQLite**, desacoplando la lógica de acceso a datos de la interfaz de usuario y validando todas las entradas por consola mediante `int.TryParse`.
 
 ---
 
-## ✨ Características Principales
+## 🏗️ Arquitectura y Patrón Repositorio
 
-- **Módulo de Libros:** Registrar, listar (todos, disponibles, prestados), actualizar y eliminar libros.
-- **Módulo de Usuarios:** Registro, actualización, listado e inactivación de usuarios.
-- **Módulo de Préstamos:** Registro de préstamos con verificación de reglas de negocio, detalle por ID, devoluciones y anulación/eliminación bajo restricciones administrativas.
-- **Búsqueda y Reportes:** Filtros combinados de libros (título, autor, ID, categoría), búsquedas de usuarios y reportes resumidos/vencidos.
-- **Persistencia de Datos:** Simulación/ejecución de guardado, carga y reinicio de datos con validación de confirmación `(S/N)`.
-- **Flujo de Salida Limpio:** Salida controlada con prompt de guardado previo y limpieza de interfaz en consola.
+El proyecto separa responsabilidades en capas para facilitar el mantenimiento y la escalabilidad:
 
----
-
-## 📸 Evidencia de Ejecución (Capturas de Pantalla)
-
-### 1. Menú Principal
-Muestra de la interfaz del menú principal al ejecutar la aplicación.
-
-![Menú Principal](/BibliotecaMenu/evidencias/salida1.png)
+- **Models (Entidades de Dominio):** Clases `Libro`, `Usuario` y `Prestamo` con sus propiedades y estados.
+- **Data (Contexto de Base de Datos):** Encargado de gestionar la conexión a SQLite e inicializar automáticamente las tablas al arrancar la aplicación (`CREATE TABLE IF NOT EXISTS`).
+- **Repositories (Patrón Repositorio):** Contratos mediante interfaces (`ILibroRepository`, `IUsuarioRepository`, `IPrestamoRepository`) y sus implementaciones concretas en SQLite con consultas SQL parametrizadas para evitar inyección SQL.
+- **Services / UI:** Validación de reglas de negocio antes de ejecutar operaciones en base de datos y navegación interactiva por menús y submenús.
 
 ---
 
-### 2. Módulo de Libros y Submenú de Listado
-Evidencia de la navegación en el menú de libros (1) y el submenú interactivo para listar libros por estado (1.2).
+## 🗄️ Esquema de Base de Datos (SQLite)
 
-| Menú de Libros | Submenú Listar Libros (1.2) |
-|:---:|:---:|
-| ![Menú Libros](/BibliotecaMenu/evidencias/salida2_1.png) | ![Submenú Listar Libros](/BibliotecaMenu/evidencias/salida2_2.png) |
+Al ejecutar el sistema, se genera automáticamente la base de datos local con las siguientes tablas y relaciones:
 
----
-
-### 3. Módulo de Usuarios
-Navegación e interacciones del módulo de administración de usuarios (2).
-
-![Módulo Usuarios](/BibliotecaMenu/evidencias/salida3.png)
+1. **`Libros`**: `Id` (PK), `ISBN` (UNIQUE), `Titulo`, `Autor`, `Anio`, `Categoria`, `Disponible` (INTEGER/BOOLEAN).
+2. **`Usuarios`**: `Id` (PK), `Documento` (UNIQUE), `Nombre`, `Contacto`, `Activo` (INTEGER/BOOLEAN).
+3. **`Prestamos`**: `Id` (PK), `LibroId` (FK → `Libros.Id`), `UsuarioId` (FK → `Usuarios.Id`), `FechaPrestamo`, `FechaLimite`, `FechaDevolucion`, `Estado` (`Activo` / `Cerrado`).
 
 ---
 
-### 4. Módulo de Préstamos
-Navegación del módulo de préstamos 
+## ✨ Reglas de Negocio y Módulos
 
-![Módulo Préstamos](/BibliotecaMenu/evidencias/salida4.png)
-
----
-
-### 5. Búsqueda y Reportes
-Ejecución de los submenús de búsqueda (4.1, 4.2) y generación de reportes (4.3).
-
-![Búsqueda y Reportes](/BibliotecaMenu/evidencias/salida5_1.png)
-
-![Búsqueda y Reportes - Busqueda de Libro](/BibliotecaMenu/evidencias/salida5_2.png)
-
-![Búsqueda y Reportes - Busqueda de Usuario](/BibliotecaMenu/evidencias/salida5_3.png)
-
-![Búsqueda y Reportes - REPORTES](/BibliotecaMenu/evidencias/salida5.4.png)
-
+- **Módulo de Libros:** Registro con validación de ISBN único, consulta por ID/ISBN, listados filtrados desde BD (todos, disponibles, prestados), actualización por campo y **eliminación bloqueada si el libro está prestado**.
+- **Módulo de Usuarios:** Registro con documento único, listado, consulta de detalle, edición de datos, activación/desactivación y **eliminación bloqueada si tiene préstamos activos**.
+- **Módulo de Préstamos y Devoluciones:** Creación de préstamos verificando disponibilidad del libro y estado activo del usuario; actualización automática de disponibilidad en SQLite al prestar (`Disponible = 0`) y al devolver (`Disponible = 1`).
+- **Búsqueda y Reportes:** Consultas reales sobre SQLite por criterios de libro/usuario y generación de reportes (por usuario, por libro, préstamos vencidos y resumen general).
+- **Gestión de Datos y Salida:** Operaciones de respaldo/reinicio de datos y cierre controlado del programa con validación estricta `(S/N)`.
 
 ---
 
-### 6. Gestión de Datos y Persistencia
-Prueba de confirmación `(S/N)` en el reinicio de datos del sistema (5.3).
+## 🚀 Requisitos y Ejecución
 
-![Persistencia de Datos](/BibliotecaMenu/evidencias/salida6.png)
-
-![Persistencia de Datos - Prueba del S/N](/BibliotecaMenu/evidencias/salida6_2.png)
+1. Tener instalado **.NET SDK 8.0** o superior.
+2. Clonar el repositorio e ingresar al directorio del proyecto:
+   ```bash
+   git clone [https://github.com/enderjimenez/biblioteca-menu.git](https://github.com/enderjimenez/biblioteca-menu.git)
+   cd biblioteca-menu
+   ```
+3. Restaurar dependencias NuGet (`Microsoft.Data.Sqlite`) y ejecutar la aplicación:
+   ```bash
+   dotnet restore
+   dotnet run
+   ```
 
 ---
 
-### 7. Flujo de Salida Limpio
-Evidencia de la opción 6 (Salir) solicitando guardar datos antes de finalizar la sesión y limpiando la terminal.
+## 📂 Estructura del Proyecto y Git Flow
 
-![Flujo de Salida](/BibliotecaMenu/evidencias/salida7_1.png)
+```text
+biblioteca-menu/
+├── Data/              # Conexión e inicialización automática de SQLite
+├── Models/            # Entidades de dominio (Libro, Usuario, Prestamo)
+├── Repositories/      # Interfaces e implementaciones SQLite (CRUD)
+├── Services/          # Lógica y validaciones de negocio
+├── UI/                # Menús y submenús de consola
+├── Program.cs         # Punto de entrada de la aplicación
+├── .gitignore         # Excluye bin/, obj/ y bases de datos locales (*.db)
+└── README.md          # Documentación técnica del proyecto
+```
+
+### Control de Versiones (Git Flow)
+El desarrollo se gestionó mediante las ramas base `main` y `develop`, integrando cada funcionalidad desde ramas `feature/*` hacia `develop` y consolidando la entrega final en `main`.
